@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="vi"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>VietPOS Sổ bán hàng</title>
+<meta name="theme-color" content="#1565c0">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="config.js"></script>
+<style id="shellcss">
+#sh{position:fixed;inset:0;z-index:100;background:#fff;display:grid;place-items:center;font:15px Roboto,Arial,sans-serif;color:#1a2433;transition:opacity .35s}
+#sh.hide{opacity:0;pointer-events:none}
+#sh img{width:84px;height:84px;animation:shp 1.2s ease-in-out infinite}
+@keyframes shp{50%{transform:scale(.92);opacity:.75}}
+#sh .msg{margin-top:12px;color:#6b7686;text-align:center}
+#setup{position:fixed;inset:0;z-index:101;background:#f4f6fa;overflow:auto;font:15px Roboto,Arial,sans-serif;color:#1a2433;padding:20px 16px}
+#setup .card{max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:18px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+#setup h2{margin:6px 0 10px;font-size:20px}
+#setup textarea,#setup input{width:100%;box-sizing:border-box;font:15px Arial;padding:10px;border:1px solid #c9d1dc;border-radius:10px}
+#setup button{font:600 15px Arial;padding:11px 16px;border:0;border-radius:10px;background:#1565c0;color:#fff;margin-top:10px}
+#setup .ghost{background:#e8eef7;color:#1565c0}
+#setup .err{color:#c62828;margin-top:8px;white-space:pre-wrap}
+#setup .ok{color:#2e7d32;margin-top:8px}
+#setup ol{padding-left:20px;line-height:1.5}
+#vpUpd{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:99;background:#1a2433;color:#fff;padding:10px 14px;border-radius:20px;font:14px Arial;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+</style>
+</head>
+<body>
+<div id="sh"><div style="display:grid;justify-items:center"><img src="icon-192.png" alt=""><div class="msg" id="shmsg">Đang mở VietPOS…</div></div></div>
+<script>
+(function(){
+"use strict";
+var LS={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},del:function(k){try{localStorage.removeItem(k)}catch(e){}}};
+var OK_URL=/^https:\/\/script\.google\.com\/(a\/[^\/]+\/)?macros\/s\/[\w-]+\/exec$/;
+
+/* ---- link API: #api=… > đã lưu > config.js ---- */
+var h=location.hash||"";
+if(h.indexOf("#reset")===0){LS.del("vp_api");LS.del("vp_bundle");history.replaceState(null,"",location.pathname);}
+var m=h.match(/#api=([^&]+)/);
+if(m){var u=decodeURIComponent(m[1]).trim();if(OK_URL.test(u)){if(LS.get("vp_api")!==u)LS.del("vp_bundle");LS.set("vp_api",u);}history.replaceState(null,"",location.pathname);}
+var API=(window.VP_API||"").trim()||LS.get("vp_api");
+
+/* ---- google.script.run giả lập bằng fetch ---- */
+function call(fn,args){
+  return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:fn,args:args||[]}),redirect:"follow"})
+    .then(function(r){return r.text();})
+    .then(function(t){var j;try{j=JSON.parse(t);}catch(e){throw new Error(/<html|<!doctype/i.test(t)?"Link máy chủ chưa đúng, hoặc Apps Script chưa cập nhật bản mới / chưa để quyền \"Bất kỳ ai\".":String(t).slice(0,300));}
+      if(j.err)throw new Error(j.err);return j.ok;},
+      function(e){throw e;})
+    .catch(function(e){if(e instanceof TypeError)throw new Error("Không kết nối được máy chủ (mất mạng hoặc link sai).");throw e;});
+}
+window.__vpCall=call;
+function runner(ok,fail){
+  var o={withSuccessHandler:function(f){return runner(f,fail);},withFailureHandler:function(f){return runner(ok,f);},withUserObject:function(){return runner(ok,fail);}};
+  return new Proxy(o,{get:function(t,k){if(k in t)return t[k];if(typeof k!=="string")return undefined;
+    return function(){var a=Array.prototype.slice.call(arguments);call(k,a).then(function(v){if(ok)ok(v);},function(e){if(fail)fail(e);else console.error(e);});};}});
+}
+window.google={script:{run:runner(null,null)}};
+
+function msg(t){var e=document.getElementById("shmsg");if(e)e.textContent=t;}
+function hideShell(){var s=document.getElementById("sh");if(s){s.classList.add("hide");setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s);},400);}}
+function bad(t){hideShell();var b=document.getElementById("errbar")||document.createElement("div");b.id="errbar";b.style.cssText="position:fixed;left:8px;right:8px;top:8px;z-index:120;background:#d32f2f;color:#fff;padding:10px 12px;border-radius:10px;font:14px Arial;white-space:pre-wrap";b.textContent="Lỗi tải app: "+t+"\n(Chạm để thử lại)";b.onclick=function(){location.reload();};document.body.appendChild(b);}
+
+/* ---- màn hình cài đặt lần đầu ---- */
+function setup(){
+  hideShell();
+  var d=document.createElement("div");d.id="setup";
+  d.innerHTML='<div class="card"><div style="text-align:center"><img src="icon-192.png" width="64" height="64" alt=""></div>'+
+  '<h2>Kết nối VietPOS</h2><ol><li>Mở Apps Script → <b>Triển khai</b> → <b>Quản lý bản triển khai</b>.</li><li>Sao chép <b>URL ứng dụng web</b> (kết thúc bằng <b>/exec</b>).</li><li>Dán vào ô dưới rồi bấm Kết nối.</li></ol>'+
+  '<textarea id="suUrl" rows="3" placeholder="https://script.google.com/macros/s/…/exec"></textarea>'+
+  '<button id="suGo">Kết nối</button><div id="suMsg"></div><div id="suShare" hidden style="margin-top:14px">'+
+  '<b>Link gửi nhân viên</b> (mở 1 lần là tự nhớ):<input id="suLink" readonly style="margin-top:6px"><button id="suCopy" class="ghost">Sao chép link</button> <button id="suOpen">Mở app</button></div></div>';
+  document.body.appendChild(d);
+  var ta=document.getElementById("suUrl");if(API)ta.value=API;
+  document.getElementById("suGo").onclick=function(){
+    var u=ta.value.trim().replace(/\/(dev|exec)(\?.*)?$/,"/exec"),mm=document.getElementById("suMsg");
+    if(!OK_URL.test(u)){mm.className="err";mm.textContent="Link chưa đúng. Phải có dạng https://script.google.com/macros/s/…/exec";return;}
+    mm.className="";mm.textContent="Đang kiểm tra…";API=u;
+    call("getBuildId",[]).then(function(){
+      LS.set("vp_api",u);LS.del("vp_bundle");mm.className="ok";mm.textContent="✓ Kết nối thành công.";
+      var link=location.origin+location.pathname+"#api="+encodeURIComponent(u);
+      document.getElementById("suLink").value=link;document.getElementById("suShare").hidden=false;
+      document.getElementById("suCopy").onclick=function(){var i=document.getElementById("suLink");i.select();try{navigator.clipboard.writeText(link);}catch(e){document.execCommand("copy");}this.textContent="Đã sao chép ✓";};
+      document.getElementById("suOpen").onclick=function(){location.reload();};
+    },function(e){mm.className="err";mm.textContent=e.message;});
+  };
+}
+
+/* ---- dựng app từ gói HTML+JS ---- */
+function render(b){
+  var d=new DOMParser().parseFromString(b.html,"text/html");
+  Array.prototype.forEach.call(d.head.querySelectorAll("style,link[rel=stylesheet],link[rel=preconnect],meta[name=vp-build]"),function(n){document.head.appendChild(document.importNode(n,true));});
+  Array.prototype.forEach.call(d.body.querySelectorAll("script"),function(s){s.parentNode.removeChild(s);});
+  var sh=document.getElementById("sh");
+  document.body.className=d.body.className||"";
+  document.body.innerHTML=d.body.innerHTML;
+  if(sh)document.body.appendChild(sh);
+  var boot=document.getElementById("boot");if(boot)boot.parentNode.removeChild(boot);
+  var w=document.getElementById("who");if(w)w.textContent="Đang tải app…";
+  window.addEventListener("error",function(e){bad((e.message||"")+" (dòng "+(e.lineno||"?")+")");});
+  var s=document.createElement("script");s.text=b.js;document.body.appendChild(s);
+  setTimeout(hideShell,60);
+}
+function store(b){if(!LS.set("vp_bundle",JSON.stringify(b))){LS.del("vp_js");LS.set("vp_bundle",JSON.stringify(b));}}
+
+if(!API||!OK_URL.test(API)){setup();return;}
+
+var PIN=LS.get("vp_pin")||"";
+if(PIN){window.__preAll=call("getAll",[PIN]);window.__preAll.catch(function(){});}
+var cached=null;try{cached=JSON.parse(LS.get("vp_bundle")||"null");}catch(e){}
+if(cached&&cached.build&&cached.html&&cached.js){
+  render(cached);
+  // kiểm tra bản mới ở nền, có thì tải sẵn cho lần mở sau
+  setTimeout(function(){call("getBuildId",[]).then(function(id){if(id&&id!==cached.build)return call("getShellBundle",[]).then(function(nb){store(nb);
+    var t=document.createElement("div");t.id="vpUpd";t.textContent="Có bản cập nhật · Chạm để tải lại";t.onclick=function(){location.reload();};document.body.appendChild(t);setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},12000);});}).catch(function(){});},2500);
+}else{
+  msg("Đang tải app lần đầu…");
+  call("getShellBundle",[]).then(function(b){store(b);render(b);},function(e){
+    if(/Link máy chủ|kết nối được/.test(e.message)){bad(e.message+"\nMở "+location.origin+"/#reset để nhập lại link.");}else bad(e.message);
+  });
+}
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
+})();
+</script>
+</body></html>
