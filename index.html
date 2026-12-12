@@ -113,7 +113,7 @@ if(cached&&cached.build&&cached.html&&cached.js){
   render(cached);
   // kiểm tra bản mới ở nền, có thì tải sẵn cho lần mở sau
   setTimeout(function(){call("getBuildId",[]).then(function(id){if(id&&id!==cached.build)return call("getShellBundle",[]).then(function(nb){store(nb);
-    var t=document.createElement("div");t.id="vpUpd";t.textContent="Có bản cập nhật · Chạm để tải lại";t.onclick=function(){location.reload();};document.body.appendChild(t);setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},12000);});}).catch(function(){});},2500);
+    var last=+(LS.get("vp_rl")||0);if(Date.now()-last>30000){LS.set("vp_rl",String(Date.now()));location.reload();return;}var t=document.createElement("div");t.id="vpUpd";t.textContent="Có bản cập nhật · Chạm để tải lại";t.onclick=function(){location.reload();};document.body.appendChild(t);setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},12000);});}).catch(function(){});},2500);
 }else{
   msg("Đang tải app lần đầu…");
   call("getShellBundle",[]).then(function(b){store(b);render(b);},function(e){
