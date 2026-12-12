@@ -110,10 +110,18 @@ var PIN=LS.get("vp_pin")||"";
 if(PIN){window.__preAll=call("getAll",[PIN]);window.__preAll.catch(function(){});}
 var cached=null;try{cached=JSON.parse(LS.get("vp_bundle")||"null");}catch(e){}
 if(cached&&cached.build&&cached.html&&cached.js){
-  render(cached);
-  // kiểm tra bản mới ở nền, có thì tải sẵn cho lần mở sau
-  setTimeout(function(){call("getBuildId",[]).then(function(id){if(id&&id!==cached.build)return call("getShellBundle",[]).then(function(nb){store(nb);
-    var last=+(LS.get("vp_rl")||0);if(Date.now()-last>30000){LS.set("vp_rl",String(Date.now()));location.reload();return;}var t=document.createElement("div");t.id="vpUpd";t.textContent="Có bản cập nhật · Chạm để tải lại";t.onclick=function(){location.reload();};document.body.appendChild(t);setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},12000);});}).catch(function(){});},2500);
+  // hỏi máy chủ bản mới nhất trước (tối đa 1.8 giây): có bản mới thì dùng luôn, không phải mở 2 lần
+  var done=false;
+  var useCached=function(){ if(done)return; done=true; render(cached);
+    setTimeout(function(){call("getBuildId",[]).then(function(id){if(id&&id!==cached.build)return call("getShellBundle",[]).then(function(nb){store(nb);
+      var last=+(LS.get("vp_rl")||0);if(Date.now()-last>30000){LS.set("vp_rl",String(Date.now()));location.reload();return;}var t=document.createElement("div");t.id="vpUpd";t.textContent="Có bản cập nhật · Chạm để tải lại";t.onclick=function(){location.reload();};document.body.appendChild(t);setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},12000);});}).catch(function(){});},1500); };
+  var tm=setTimeout(useCached,1800);
+  msg("Đang kiểm tra bản mới…");
+  call("getBuildId",[]).then(function(id){
+    if(done)return;
+    if(!id||id===cached.build){clearTimeout(tm);useCached();return;}
+    return call("getShellBundle",[]).then(function(nb){ if(done)return; done=true; clearTimeout(tm); store(nb); render(nb); });
+  }).catch(function(){ clearTimeout(tm); useCached(); });
 }else{
   msg("Đang tải app lần đầu…");
   call("getShellBundle",[]).then(function(b){store(b);render(b);},function(e){
